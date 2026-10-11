@@ -1,0 +1,7 @@
+{
+  "passed": true,
+  "checks": [
+    "Full and face models initialized; blank frame returns no person"
+  ],
+  "scope": "Dependency/model smoke test only; no camera or performance validation."
+}

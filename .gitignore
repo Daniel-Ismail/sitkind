@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+build/
+dist/
+*.spec
+*.pfx
+*.cer
+models/*.task
+models/*.onnx
+recordings/
+results/
