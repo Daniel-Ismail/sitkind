@@ -1,1 +1,66 @@
-.github/workflows/windows-build.yml
+name: Build SitKind EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 35
+
+    steps:
+      - name: Download source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: x64
+
+      - name: Install build dependencies
+        run: python -m pip install -r requirements-build.txt
+
+      - name: Download and verify AI models
+        run: python tools/prepare_models.py --all
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Check dependencies and models
+        run: python main.py --self-test --report source-smoke.json
+
+      - name: Build portable EXE
+        shell: pwsh
+        run: ./packaging/build.ps1 -Mode Portable
+
+      - name: Check packaged EXE
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist/portable/SitKind.exe -ArgumentList '--self-test --report portable-smoke.json' -PassThru
+          if (-not $p.WaitForExit(120000)) {
+            Stop-Process -Id $p.Id
+            throw 'EXE self-test timed out'
+          }
+          if ($p.ExitCode -ne 0) {
+            throw "EXE self-test failed: $($p.ExitCode)"
+          }
+          if (-not (Test-Path portable-smoke.json)) {
+            throw 'Self-test report is missing'
+          }
+          $report = Get-Content portable-smoke.json | ConvertFrom-Json
+          if (-not $report.passed) {
+            throw 'Packaged dependency/model check failed'
+          }
+
+      - name: Upload portable EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: SitKind-Portable-Windows
+          path: dist/portable/SitKind.exe
+          if-no-files-found: error
