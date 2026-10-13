@@ -15,11 +15,12 @@ class LatestCamera(threading.Thread):
         self.slot=None; self.error=None
     def run(self):
         import cv2
-        cap=cv2.VideoCapture(self.index,cv2.CAP_MSMF if sys.platform=='win32' else cv2.CAP_ANY)
+        cap=None
         try:
-            if not cap.isOpened(): raise RuntimeError('Camera unavailable or permission denied.')
-            cap.set(cv2.CAP_PROP_FRAME_WIDTH,640); cap.set(cv2.CAP_PROP_FRAME_HEIGHT,480)
-            cap.set(cv2.CAP_PROP_FPS,15)
+            from .camera_backend import open_camera
+            cap,first_frame=open_camera(cv2,self.index,self.stop_event,sys.platform=='win32')
+            if cap is None: return
+            with self.lock: self.slot=(time.monotonic(),first_frame)
             while not self.stop_event.is_set():
                 ok,bgr=cap.read()
                 if not ok: raise RuntimeError('Camera disconnected, busy, or access was revoked.')
@@ -31,7 +32,7 @@ class LatestCamera(threading.Thread):
         except Exception as exc:
             self.error=str(exc)
         finally:
-            cap.release()
+            if cap is not None: cap.release()
             with self.lock: self.slot=None
     def take(self):
         with self.lock:
@@ -81,7 +82,7 @@ class Monitor(QThread):
                         obs=Observation(started,{})
                 else:
                     obs=Observation(started,{})
-                if started-last_frame>5: raise RuntimeError('No fresh camera frames. Monitoring stopped.')
+                if started-last_frame>20: raise RuntimeError('No fresh camera frames. Monitoring stopped.')
                 result=engine.update(obs)
                 if started-last_cpu>=2:
                     cpu=process.cpu_percent(None)/(psutil.cpu_count() or 1); last_cpu=started

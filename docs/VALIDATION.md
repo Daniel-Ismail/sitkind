@@ -28,3 +28,7 @@ The blank-frame inference check is a smoke test, not a performance benchmark. No
 The screenshots contain visibly labelled illustrative data, not recorded personal history or measured performance. They render the actual Qt UI, not a separate web mockup.
 
 Native camera driver cancellation, permission behavior across Windows builds, alternate camera-index selection, high DPI/accessibility and notification delivery remain qualification items. See WINDOWS_RELEASE.md.
+
+## Compact dashboard and portable camera update
+
+Five mocked camera tests passed: backend fallback, release after failure, total failure diagnostics, cancellation before opening, and portable startup without WinRT initialization. Dashboard rendered on Linux at 920 × 640 and 1060 × 740; no scrolling container. These checks do not validate physical Windows webcam access. Rebuild the EXE and test on the affected computer.

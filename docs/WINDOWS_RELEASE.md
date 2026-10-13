@@ -63,7 +63,7 @@ Capabilities:
 
 `rescap` is `http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities`. The entry point is `Windows.FullTrustApplication`.
 
-The package declares webcam for visibility and privacy management. It never requests a microphone. The Windows camera preflight uses video-only `MediaCapture.InitializeAsync` after user consent. Windows may not show a new system dialog when access is already granted; desktop privacy behavior varies by OS build. Test both allow and deny paths in the packaged and portable variants.
+The package declares webcam for visibility and privacy management. It never requests a microphone. The MSIX camera preflight uses video-only `MediaCapture.InitializeAsync` after user consent. The portable EXE does not perform that separate preflight; it opens the selected camera directly under Windows privacy enforcement, trying Media Foundation then DirectShow for driver compatibility. Windows may not show a new system dialog when access is already granted; desktop privacy behavior varies by OS build. Test both allow and deny paths in the packaged and portable variants.
 
 No generic “background execution” permission exists for this desktop behavior. Monitoring continues while the user-started process is minimized. `backgroundMediaRecording` relates to different media/background scenarios and is not added speculatively. No background-task extension is registered. App close ends monitoring; the tray does not secretly retain a closed session.
 

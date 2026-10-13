@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt,QTimer,QRectF,QPointF,QSize
 from PySide6.QtGui import QPainter,QColor,QPen,QFont,QIcon,QPixmap,QDesktopServices
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QLabel,QPushButton,QHBoxLayout,QVBoxLayout,
  QGridLayout,QFrame,QProgressBar,QSpinBox,QDoubleSpinBox,QCheckBox,QComboBox,QMessageBox,QSystemTrayIcon,
- QMenu,QStyle,QScrollArea,QGraphicsDropShadowEffect)
+ QMenu,QStyle,QDialog,QGraphicsDropShadowEffect)
 from .core import Settings,FocusTimer,Result,Observation
 from .storage import Store
 
@@ -15,7 +15,7 @@ COLORS={'good':'#6D4FE0','adjust':'#e69a58','other':'#d8d3e5'}
 class Chart(QWidget):
     def __init__(self,kind):
         super().__init__(); self.kind=kind; self.values=[]; self.dark=False
-        self.setMinimumHeight(175)
+        self.setMinimumHeight(105)
         self.setAccessibleName('Posture time distribution' if kind=='donut' else 'Daily within-range percentage')
     def paintEvent(self,event):
         p=QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -24,7 +24,7 @@ class Chart(QWidget):
         p.setFont(QFont('Segoe UI',10))
         if self.kind=='donut':
             vals=self.values or [0,0,0]; total=sum(vals)
-            side=min(self.height()-30,190); r=QRectF(22,15,side,side)
+            side=min(self.height()-22,116); r=QRectF(22,15,side,side)
             p.setPen(QPen(QColor('#dedbe6' if not self.dark else '#343043'),18)); p.drawEllipse(r.adjusted(12,12,-12,-12))
             start=90*16
             for value,color in zip(vals,COLORS.values()):
@@ -32,10 +32,10 @@ class Chart(QWidget):
                 p.setPen(QPen(QColor(color),18)); p.drawArc(r.adjusted(12,12,-12,-12),start,span); start+=span
             classified=vals[0]+vals[1]
             score=f'{round(100*vals[0]/classified)}%' if classified else '—'
-            p.setPen(text); p.setFont(QFont('Segoe UI',25,QFont.Weight.DemiBold)); p.drawText(r,Qt.AlignmentFlag.AlignCenter,score)
+            p.setPen(text); p.setFont(QFont('Segoe UI',20,QFont.Weight.DemiBold)); p.drawText(r,Qt.AlignmentFlag.AlignCenter,score)
             p.setFont(QFont('Segoe UI',10))
             for i,(label,value,color) in enumerate(zip(['Within range','Adjust','Unassessed / moving'],vals,COLORS.values())):
-                y=46+i*39; p.setBrush(QColor(color)); p.setPen(Qt.PenStyle.NoPen); p.drawEllipse(QPointF(side+48,y-4),4,4)
+                y=28+i*30; p.setBrush(QColor(color)); p.setPen(Qt.PenStyle.NoPen); p.drawEllipse(QPointF(side+48,y-4),4,4)
                 p.setPen(text); p.drawText(side+62,y,label)
                 p.setPen(muted); p.drawText(side+62,y+15,f'{value/60:.1f} min')
         else:
@@ -64,7 +64,7 @@ class Skeleton(QWidget):
              ('right_knee','right_ankle')]
 
     def __init__(self):
-        super().__init__(); self.points={}; self.setMinimumSize(250,240)
+        super().__init__(); self.points={}; self.setMinimumSize(250,115)
         self.setAccessibleName('Private pose landmarks. Only confident visible joints are shown.')
 
     def paintEvent(self,event):
@@ -111,40 +111,45 @@ class Window(QMainWindow):
         self.worker=None; self.starting=False; self.dark=False; self.last_obs=None; self.last_tick=None
         self.counts=[0.,0.,0.]; self.session_seconds=0.; self.alerts=0; self.focus=FocusTimer(self.settings)
         self.last_result=Result('paused','Camera is off'); self.focus_enabled=True; self.tasks=set(); self.stopping=False
-        self.setWindowTitle('SitKind'); self.resize(1250,910); self.setMinimumSize(1000,730)
+        self.setWindowTitle('SitKind'); self.setMinimumSize(820,640)
+        screen=self.screen().availableGeometry()
+        height=min(760,max(640,int(screen.height()*.72)))
+        width=min(1100,max(820,int(screen.width()*screen.height()*.52/height)))
+        self.resize(width,height)
+        self.move(screen.center()-self.rect().center())
         root=QWidget(); self.setCentralWidget(root); outer=QVBoxLayout(root); outer.setContentsMargins(0,0,0,0); outer.setSpacing(0)
-        scroll=QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.Shape.NoFrame); outer.addWidget(scroll)
-        body=QWidget(); scroll.setWidget(body); bl=QVBoxLayout(body); bl.setContentsMargins(44,28,44,30); bl.setSpacing(22)
-        nav=QHBoxLayout(); self.brand=QLabel(); self.brand.setObjectName('brand'); self.brand.setFixedSize(174,54); self.brand.setAccessibleName('SitKind'); nav.addWidget(self.brand); nav.addStretch()
-        overview=QPushButton('Overview'); overview.setObjectName('pillactive'); overview.clicked.connect(lambda:scroll.verticalScrollBar().setValue(0)); nav.addWidget(overview)
+        body=QWidget(); outer.addWidget(body); bl=QVBoxLayout(body); bl.setContentsMargins(18,12,18,10); bl.setSpacing(7)
+        nav=QHBoxLayout(); self.brand=QLabel(); self.brand.setObjectName('brand'); self.brand.setFixedSize(125,38); self.brand.setAccessibleName('SitKind'); nav.addWidget(self.brand); nav.addStretch()
+        overview=QPushButton('Overview'); overview.setObjectName('pillactive'); overview.clicked.connect(self.showNormal); nav.addWidget(overview)
         focus_nav=QPushButton('Focus'); nav.addWidget(focus_nav)
         settings_nav=QPushButton('Preferences'); nav.addWidget(settings_nav)
         self.theme=QPushButton('Dark mode'); self.theme.clicked.connect(self.toggle_theme); nav.addWidget(self.theme)
-        private=QLabel('  ●  On-device only'); private.setObjectName('privacy'); nav.addWidget(private); bl.addLayout(nav); bl.addSpacing(12)
-        top=QHBoxLayout(); title=QVBoxLayout(); over=QLabel('YOUR WORKDAY, IN BALANCE'); over.setObjectName('eyebrow'); title.addWidget(over)
+        private=QLabel('  ●  On-device only'); private.setObjectName('privacy'); nav.addWidget(private); bl.addLayout(nav)
+        top=QHBoxLayout(); title=QVBoxLayout()
         self.heading=QLabel('Small changes. Better habits.'); self.heading.setObjectName('heading'); title.addWidget(self.heading)
-        sub=QLabel('A quiet companion for posture, movement and screen breaks.'); sub.setObjectName('muted'); title.addWidget(sub); top.addLayout(title); top.addStretch()
+        top.addLayout(title); top.addStretch()
         self.start=QPushButton('Start session  +'); self.start.setObjectName('primary'); self.start.clicked.connect(self.start_clicked); top.addWidget(self.start); bl.addLayout(top)
         rule=QFrame(); rule.setObjectName('rule'); rule.setFixedHeight(1); bl.addWidget(rule)
         self.banner=QLabel('Ready when you are. Begin with your personal calibration.'); self.banner.setObjectName('banner'); self.banner.setWordWrap(True); bl.addWidget(self.banner)
-        stats=QHBoxLayout(); stats.setSpacing(16); self.metrics=[]
+        stats=QHBoxLayout(); stats.setSpacing(10); self.metrics=[]
         for label,value,note in [('Within-range score','—','Of assessed time'),('Session duration','00:00','Time in this session'),('Gentle reminders','0','A nudge when it matters')]:
             card,cl=self.card(label); card.setObjectName('statcard'); big=QLabel(value); big.setObjectName('metric'); cl.addWidget(big)
-            detail=QLabel(note); detail.setObjectName('muted'); cl.addWidget(detail); self.metrics.append(big); stats.addWidget(card)
+            big.setToolTip(note); self.metrics.append(big); stats.addWidget(card)
         bl.addLayout(stats)
-        middle=QHBoxLayout(); middle.setSpacing(22)
-        card,cl=self.card('Your posture this week'); self.bars=Chart('bar'); self.bars.setMinimumHeight(205); self.bars.values=self.store.week(); cl.addWidget(self.bars)
+        middle=QHBoxLayout(); middle.setSpacing(10)
+        card,cl=self.card('Your posture this week'); self.bars=Chart('bar'); self.bars.setMinimumHeight(105); self.bars.values=self.store.week(); cl.addWidget(self.bars)
         caption=QLabel('Daily time within your calibrated range  ·  %'); caption.setObjectName('muted'); cl.addWidget(caption); middle.addWidget(card,6)
-        card,cl=self.card('Session balance'); self.donut=Chart('donut'); self.donut.setMinimumHeight(205); cl.addWidget(self.donut)
+        card,cl=self.card('Session balance'); self.donut=Chart('donut'); self.donut.setMinimumHeight(105); cl.addWidget(self.donut)
         caption=QLabel('Movement and unassessed time stay separate.'); caption.setObjectName('muted'); cl.addWidget(caption); middle.addWidget(card,5); bl.addLayout(middle)
-        lower=QHBoxLayout(); lower.setSpacing(22)
-        live,cl=self.card('Live posture'); self.skeleton=Skeleton(); self.skeleton.setMinimumHeight(210); cl.addWidget(self.skeleton)
+        lower=QHBoxLayout(); lower.setSpacing(10)
+        live,cl=self.card('Live posture'); self.skeleton=Skeleton(); self.skeleton.setMinimumHeight(115); cl.addWidget(self.skeleton)
         self.scope=QLabel('Upper body only until hips are visible and calibrated'); self.scope.setWordWrap(True); cl.addWidget(self.scope); lower.addWidget(live,5)
         focus_card,cl=self.card('Time to look away'); self.focus_label=QLabel('20:00'); self.focus_label.setObjectName('metric'); cl.addWidget(self.focus_label)
         text=QLabel('Look about 6 metres away for 20 seconds. A small pause for your eyes.'); text.setWordWrap(True); cl.addWidget(text)
         self.break_button=QPushButton('Take an eye break'); self.break_button.setObjectName('accent'); self.break_button.clicked.connect(self.take_break); cl.addWidget(self.break_button)
         self.focus_check=QCheckBox('Focus reminders'); self.focus_check.setChecked(True); self.focus_check.toggled.connect(lambda v:setattr(self,'focus_enabled',v)); cl.addWidget(self.focus_check); cl.addStretch(); lower.addWidget(focus_card,4); bl.addLayout(lower)
-        settings_card,cl=self.card('Preferences'); self.inputs=[]
+        self.preferences=QDialog(self); self.preferences.setWindowTitle('SitKind Preferences'); self.preferences.resize(700,280)
+        settings_card,cl=self.card('Preferences'); pref_layout=QVBoxLayout(self.preferences); pref_layout.addWidget(settings_card); self.inputs=[]
         basic=QGridLayout(); basic.setHorizontalSpacing(24)
         def spin(layout,label,value,lo,hi,col,suffix=''):
             box=QSpinBox(); box.setRange(lo,hi); box.setValue(value); box.setSuffix(suffix); box.setAccessibleName(label)
@@ -169,9 +174,9 @@ class Window(QMainWindow):
         advanced_layout.addLayout(actions); self.advanced.hide(); cl.addWidget(self.advanced)
         self.advanced_toggle.toggled.connect(self.advanced.setVisible)
         self.advanced_toggle.toggled.connect(lambda checked:self.advanced_toggle.setText('Advanced settings  −' if checked else 'Advanced settings  +'))
-        cl.addWidget(QLabel('Changes apply to your next session.')); bl.addWidget(settings_card)
-        focus_nav.clicked.connect(lambda:scroll.ensureWidgetVisible(focus_card))
-        settings_nav.clicked.connect(lambda:scroll.ensureWidgetVisible(settings_card))
+        cl.addWidget(QLabel('Changes apply to your next session.'))
+        focus_nav.clicked.connect(self.break_button.setFocus)
+        settings_nav.clicked.connect(self.preferences.show)
         self.progress=QProgressBar(); self.progress.setRange(0,100); self.progress.hide(); bl.addWidget(self.progress)
         footer=QLabel('Private by design. No video saved or uploaded.  •  Personal awareness, not a medical assessment.'); footer.setObjectName('muted'); footer.setWordWrap(True); bl.addWidget(footer)
         icon=QIcon(str(BRANDING/'windows'/'sitkind.ico')); self.setWindowIcon(icon)
@@ -188,29 +193,31 @@ class Window(QMainWindow):
             ctypes.windll.wtsapi32.WTSRegisterSessionNotification(int(self.winId()),0)
 
     def card(self,title):
-        w=QFrame(); w.setObjectName('card'); l=QVBoxLayout(w); l.setContentsMargins(18,16,18,16); l.setSpacing(12)
+        w=QFrame(); w.setObjectName('card'); l=QVBoxLayout(w); l.setContentsMargins(12,8,12,8); l.setSpacing(5)
         t=QLabel(title); t.setObjectName('cardtitle'); l.addWidget(t)
         shadow=QGraphicsDropShadowEffect(w); shadow.setBlurRadius(10); shadow.setOffset(0,2); shadow.setColor(QColor(25,20,45,7)); w.setGraphicsEffect(shadow)
         return w,l
     def apply_theme(self):
         logo='sitkind-logo-dark-2000w.png' if self.dark else 'sitkind-logo-2000w.png'
-        self.brand.setPixmap(QPixmap(str(BRANDING/'png'/logo)).scaled(174,54,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
+        self.brand.setPixmap(QPixmap(str(BRANDING/'png'/logo)).scaled(125,38,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
         bg,card,fg,muted,border=('#141414','#242327','#F7F5F0','#b7b2be','#3b383f') if self.dark else ('#F7F5F0','#faf9f6','#141414','#716e72','#dedbd5')
-        self.setStyleSheet(f'''QWidget {{font-family: "Segoe UI Variable", "Segoe UI", "DejaVu Sans"; font-size:13px; color:{fg}; background:{bg};}}
-        QFrame#card,QFrame#statcard {{background:{card};border:1px solid {border};border-radius:20px;}}
-        QFrame#statcard {{border:0;}} QFrame#card QLabel,QFrame#statcard QLabel {{background:transparent;}}
-        QLabel#brand {{font-size:22px;font-weight:700;}} QLabel#heading {{font-size:32px;font-weight:700;}}
-        QLabel#metric {{font-size:40px;font-weight:600;}} QLabel#eyebrow {{font-size:11px;letter-spacing:2px;color:{muted};}}
-        QLabel#muted {{color:{muted};font-size:12px;}} QLabel#cardtitle {{font-size:16px;font-weight:600;}}
+        sheen_top='#38333F' if self.dark else '#FFFFFF'
+        sheen_mid='#2B2830' if self.dark else '#FCFAFF'
+        self.setStyleSheet(f'''QWidget {{font-family: "Segoe UI Variable", "Segoe UI", "DejaVu Sans"; font-size:12px; color:{fg}; background:{bg};}}
+        QFrame#card,QFrame#statcard {{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {sheen_top},stop:0.18 {sheen_mid},stop:1 {card});border:1px solid {border};border-top:1px solid {sheen_top};border-radius:14px;}}
+         QFrame#card QLabel,QFrame#statcard QLabel {{background:transparent;}}
+        QLabel#brand {{font-size:22px;font-weight:700;}} QLabel#heading {{font-size:24px;font-weight:700;}}
+        QLabel#metric {{font-size:29px;font-weight:600;}} QLabel#eyebrow {{font-size:11px;letter-spacing:2px;color:{muted};}}
+        QLabel#muted {{color:{muted};font-size:12px;}} QLabel#cardtitle {{font-size:14px;font-weight:600;}}
         QLabel#privacy {{color:{muted};font-size:12px;}} QFrame#rule {{background:{border};}}
-        QLabel#banner {{background:{'#362c40' if self.dark else '#EAE5FB'};border-radius:10px;padding:12px 16px;color:{'#C7BAFF' if self.dark else '#6D4FE0'};}}
-        QPushButton {{background:{card};border:1px solid {border};border-radius:18px;padding:10px 17px;}}
+        QLabel#banner {{background:{'#362c40' if self.dark else '#EAE5FB'};border-radius:10px;padding:8px 12px;color:{'#C7BAFF' if self.dark else '#6D4FE0'};}}
+        QPushButton {{background:{card};border:1px solid {border};border-radius:12px;padding:7px 12px;}}
         QPushButton:hover {{border:1px solid #6D4FE0;}} QPushButton#pillactive {{background:{'#444049' if self.dark else '#ffffff'};font-weight:600;}}
-        QPushButton#primary {{background:{'#9E8CF5' if self.dark else '#141414'};color:{'#141414' if self.dark else '#ffffff'};border:0;border-radius:20px;padding:14px 23px;font-weight:600;}}
+        QPushButton#primary {{background:{'#9E8CF5' if self.dark else '#141414'};color:{'#141414' if self.dark else '#ffffff'};border:0;border-radius:14px;padding:10px 18px;font-weight:600;}}
         QPushButton#accent {{background:#6D4FE0;color:#fff;border:0;}} QPushButton:disabled {{color:{muted};}}
         QSpinBox,QComboBox {{background:{card};border:1px solid {border};border-radius:8px;padding:8px;}}
         QProgressBar {{border:0;background:{border};height:9px;}} QProgressBar::chunk {{background:#6D4FE0;border-radius:4px;}}
-        QCheckBox {{background:transparent;}} QScrollArea {{border:0;}}''')
+        QCheckBox {{background:transparent;}} ''')
         self.donut.dark=self.dark; self.bars.dark=self.dark; self.donut.update(); self.bars.update()
     def toggle_theme(self):
         self.dark=not self.dark; self.theme.setText('Light mode' if self.dark else 'Dark mode'); self.apply_theme()
@@ -254,7 +261,11 @@ class Window(QMainWindow):
         for w in self.inputs: w.setEnabled(True)
         self.banner.setText('Session stopped. Camera is off.'); self.save_history()
     def failure(self,message):
-        self.banner.setText(message); QMessageBox.warning(self,'Monitoring unavailable',message)
+        self.banner.setText('Monitoring unavailable. Check camera access or choose another camera in Preferences.')
+        box=QMessageBox(self); box.setWindowTitle('Monitoring unavailable'); box.setText(message)
+        button=box.addButton('Camera settings',QMessageBox.ButtonRole.ActionRole); box.addButton(QMessageBox.StandardButton.Ok)
+        box.exec()
+        if box.clickedButton()==button: self.open_permissions()
     def recalibrate(self):
         if self.worker: self.worker.calibrate_event.set(); self.banner.setText('Starting a fresh personal calibration.')
     def take_break(self):
